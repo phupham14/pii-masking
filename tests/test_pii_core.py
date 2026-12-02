@@ -93,6 +93,28 @@ def test_rule_fixes_2026_11_27(analyze, text, expected):
     assert masked_text(analyze, text)[0] == expected
 
 
+@pytest.mark.parametrize("text, expected", [
+    # biểu mẫu song ngữ: nhãn chen giữa từ khoá và số
+    ("Số CCCD/ Thẻ căn cước/ Hộ chiếu Citizen ID/Passport number 079185012345 Cấp ngày 13/05/2021",
+     "Số CCCD/ Thẻ căn cước/ Hộ chiếu Citizen ID/Passport number <ID_CARD_1> Cấp ngày 13/05/2021"),
+    ("Số CMND/ Hộ chiếu: 025123456", "Số CMND/ Hộ chiếu: <ID_CARD_1>"),
+    # nhãn và số ở 2 block khác nhau (ô bảng) -> nhận theo cấu trúc số CCCD
+    ("079185012345 Cấp ngày", "<ID_CARD_1> Cấp ngày"),
+    ("Ông A, sinh năm 1985, 079185012345, thường trú tại Hà Nội",
+     "Ông <PERSON_1>, sinh năm 1985, <ID_CARD_1>, thường trú tại Hà Nội"),
+    ("Số CCCD: 0791 8501 2345", "Số CCCD: <ID_CARD_1>"),
+    ("Số CCCD: 079.185.012.345", "Số CCCD: <ID_CARD_1>"),
+    # không phải CCCD
+    ("Số tiền 123456789012 đồng", "Số tiền 123456789012 đồng"),
+    ("Mã 003123456789 (mã tỉnh 003 không tồn tại)", "Mã 003123456789 (mã tỉnh 003 không tồn tại)"),
+    ("Mã 001299123456 (sinh năm 2099)", "Mã 001299123456 (sinh năm 2099)"),
+    ("Số CMND/ Hộ chiếu: chưa có. Doanh thu 2025 là 123456789",
+     "Số CMND/ Hộ chiếu: chưa có. Doanh thu 2025 là 123456789"),
+])
+def test_cccd_2026_12(analyze, text, expected):
+    assert masked_text(analyze, text)[0] == expected
+
+
 def test_tags_numbered_in_reading_order(analyze):
     out, _ = masked_text(analyze, "Ông Nguyễn Văn An và bà Lê Thị Hoa, sau đó ông Nguyễn Văn An.")
     assert out == "Ông <PERSON_1> và bà <PERSON_2>, sau đó ông <PERSON_1>."

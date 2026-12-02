@@ -124,10 +124,10 @@ class PrefixedIdRecognizer(EntityRecognizer):
     """
     SEP = r"[\s:]*(?:số|no\.?|number)?[\s:.]*"
 
-    def __init__(self, entity, name, prefix, value, score=0.95):
+    def __init__(self, entity, name, prefix, value, score=0.95, sep=None):
         super().__init__(supported_entities=[entity], name=name, supported_language="en")
         self.entity, self.score = entity, score
-        self.pattern = regex.compile(rf"(?<![\p{{L}}])(?i:{prefix}){self.SEP}(?P<v>{value})(?![\w-])")
+        self.pattern = regex.compile(rf"(?<![\p{{L}}])(?i:{prefix}){sep or self.SEP}(?P<v>{value})(?![\w-])")
 
     def load(self):
         pass
@@ -206,13 +206,61 @@ class VnPhoneRecognizer(EntityRecognizer):
         return out
 
 
+# Mã tỉnh / TP trong 3 số đầu của số CCCD 12 số (Thông tư 07/2016/TT-BCA)
+CCCD_PROVINCES = frozenset((
+    "001 002 004 006 008 010 011 012 014 015 017 019 020 022 024 025 026 027 030 031 033 034 035 036 037 038 040 "
+    "042 044 045 046 048 049 051 052 054 056 058 060 062 064 066 067 068 070 072 074 075 077 079 080 082 083 084 "
+    "086 087 089 091 092 093 094 095 096").split())
+
+
+class VnCccdRecognizer(EntityRecognizer):
+    """
+    Số CCCD 12 số KHÔNG cần từ khoá - dùng khi nhãn và số nằm ở 2 ô / block khác nhau (biểu mẫu, bảng).
+    Cấu trúc: [mã tỉnh 3 số, bắt đầu bằng 0][thế kỷ + giới tính 0-3][năm sinh 2 số][6 số ngẫu nhiên].
+      079185012345 · 0791 8501 2345 · 079.185.012.345
+    Không nhầm với số tiền (không bắt đầu bằng 0) hay SĐT (10-11 số).
+    """
+    CAND = regex.compile(
+        r"(?<![\w.,/+\-])"
+        r"(?P<v>\d{12}|\d{4} \d{4} \d{4}|\d{3}(?: \d{3}){3}|\d{3}(?:\.\d{3}){3})"
+        r"(?![\w]|[.,/\-]\d)")
+
+    def __init__(self, score=0.85, current_year=None):
+        super().__init__(supported_entities=["VN_ID_CARD"], name="VnCccdRecognizer", supported_language="en")
+        self.score = score
+        import datetime
+        self.yy = (current_year or datetime.date.today().year) % 100
+
+    def load(self):
+        pass
+
+    def valid(self, digits: str) -> bool:
+        if len(digits) != 12 or digits[:3] not in CCCD_PROVINCES or digits[3] not in "0123":
+            return False
+        # thế kỷ 21 (2, 3): năm sinh không thể ở tương lai
+        return digits[3] in "01" or int(digits[4:6]) <= self.yy
+
+    def analyze(self, text, entities, nlp_artifacts=None):
+        out = []
+        for m in self.CAND.finditer(text):
+            if self.valid(regex.sub(r"\D", "", m.group("v"))):
+                out.append(RecognizerResult(
+                    "VN_ID_CARD", m.start("v"), m.end("v"), self.score,
+                    analysis_explanation=AnalysisExplanation(recognizer=self.name, original_score=self.score),
+                    recognition_metadata={RecognizerResult.RECOGNIZER_NAME_KEY: self.name}))
+        return out
+
+
 def build_identifier_recognizers():
     """Mã định danh cá nhân (spec mục 6)."""
     return [
         PrefixedIdRecognizer(
             "VN_ID_CARD", "VnIdCardRecognizer",
             r"CCCD|CMND|CMTND|căn cước(?: công dân)?|chứng minh (?:nhân dân|thư)|số định danh(?: cá nhân)?",
-            r"\d{12}|\d{9}"),
+            r"\d{12}|\d{4} \d{4} \d{4}|\d{3}(?: \d{3}){3}|\d{3}(?:\.\d{3}){3}"
+            r"|\d{9}|\d{3}(?: \d{3}){2}|\d{3}(?:\.\d{3}){2}",
+            # nhãn biểu mẫu chen giữa từ khoá và số: "Số CCCD/ Thẻ căn cước/ Hộ chiếu Citizen ID/Passport number 0..."
+            sep=r"[^\d\n]{0,80}?"),
         PrefixedIdRecognizer("VN_PASSPORT", "VnPassportRecognizer", r"hộ chiếu|passport",
                              r"[A-Z]\d{7,8}"),
         PrefixedIdRecognizer(
@@ -230,6 +278,7 @@ def build_identifier_recognizers():
         # MST cá nhân (10 số, hoặc 12 số = số CCCD từ 07/2025)
         PrefixedIdRecognizer("VN_TAX_CODE", "VnPersonalTaxRecognizer",
                              r"mã số thuế cá nhân|MST cá nhân|mã số thuế TNCN|MST TNCN", r"\d{12}|\d{10}"),
+        VnCccdRecognizer(),
     ]
 
 
