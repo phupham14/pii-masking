@@ -1,0 +1,151 @@
+<div class="page">
+  <a mat-button routerLink="/jobs" class="back"><mat-icon>arrow_back</mat-icon> Tài liệu</a>
+
+  @if (error()) {
+    <div class="banner error">{{ error() }}</div>
+  }
+
+  @if (job(); as j) {
+    <div class="header">
+      <mat-icon class="type muted">{{ FILE_ICON[j.file_type] ?? 'draft' }}</mat-icon>
+      <div class="grow">
+        <h1>{{ name() }}</h1>
+        <div class="muted">
+          {{ j.output_filename }} · {{ formatBytes(j.size_bytes) }} · tạo {{ j.created_at | date: 'dd/MM/yyyy HH:mm' }}
+        </div>
+      </div>
+      <span class="status" [class]="j.status">
+        <mat-icon inline>{{ STATUS_ICON[j.status] }}</mat-icon>
+        {{ STATUS_LABEL[j.status] }}
+      </span>
+    </div>
+
+    @if (active()) {
+      <mat-card appearance="outlined" class="block">
+        <div class="muted">{{ j.progress || (j.status === 'queued' ? 'Đang chờ worker...' : 'Đang xử lý...') }}</div>
+        <mat-progress-bar mode="indeterminate" />
+      </mat-card>
+    }
+
+    @if (j.status === 'failed') {
+      <div class="banner error">
+        <mat-icon>error</mat-icon>
+        <div><b>Xử lý thất bại.</b> {{ j.error }}</div>
+      </div>
+    }
+
+    @if (j.status === 'expired') {
+      <div class="banner info">
+        <mat-icon>history</mat-icon>
+        <div>File đã hết hạn lưu trữ và bị xoá khỏi server.</div>
+      </div>
+    }
+
+    @if (j.status === 'needs_review') {
+      <div class="banner warn">
+        <mat-icon>warning</mat-icon>
+        <div>
+          <b>Cần review: file có thể còn thông tin chưa được che.</b>
+          <ul>
+            @for (r of reviewReasons(); track $index) {
+              <li>{{ r }}</li>
+            }
+            @for (w of j.warnings; track $index) {
+              <li>{{ w }}</li>
+            }
+          </ul>
+        </div>
+      </div>
+    } @else if (j.status === 'done' && j.warnings.length) {
+      <div class="banner info">
+        <mat-icon>info</mat-icon>
+        <ul>
+          @for (w of j.warnings; track $index) {
+            <li>{{ w }}</li>
+          }
+        </ul>
+      </div>
+    }
+
+    @if (j.download_url || reviewable() || !active()) {
+      <div class="row actions">
+        @if (j.download_url) {
+          <button mat-flat-button (click)="download()" [disabled]="downloading()">
+            <mat-icon>download</mat-icon> Tải file đã che
+          </button>
+        }
+        @if (reviewable()) {
+          <a mat-stroked-button [routerLink]="['/jobs', j.id, 'review']">
+            <mat-icon>rate_review</mat-icon> Review chỗ che
+          </a>
+        } @else if (j.status === 'done' || j.status === 'needs_review') {
+          <span class="muted" matTooltip="Review cần file gốc, file gốc chỉ được giữ một thời gian ngắn">
+            Đã hết hạn review
+          </span>
+        }
+        <span class="spacer"></span>
+        @if (!active()) {
+          <button mat-button class="danger" (click)="remove()"><mat-icon>delete</mat-icon> Xoá</button>
+        }
+      </div>
+    }
+
+    @if (j.stats.segments !== undefined) {
+      <div class="grid">
+        <mat-card appearance="outlined" class="stat">
+          <div class="value">{{ j.stats.replacements ?? 0 | number }}</div>
+          <div class="muted">chỗ đã che</div>
+        </mat-card>
+        <mat-card appearance="outlined" class="stat">
+          <div class="value">{{ j.stats.distinct_values ?? 0 | number }}</div>
+          <div class="muted">giá trị khác nhau</div>
+        </mat-card>
+        <mat-card appearance="outlined" class="stat">
+          <div class="value">{{ j.stats.segments | number }}</div>
+          <div class="muted">đoạn văn bản</div>
+        </mat-card>
+        @if (j.stats.ocr_pages) {
+          <mat-card appearance="outlined" class="stat">
+            <div class="value">{{ j.stats.ocr_pages | number }}</div>
+            <div class="muted">trang OCR</div>
+          </mat-card>
+        }
+        @if (j.stats.ignored) {
+          <mat-card appearance="outlined" class="stat">
+            <div class="value">{{ j.stats.ignored | number }}</div>
+            <div class="muted">giá trị bỏ che khi review</div>
+          </mat-card>
+        }
+      </div>
+
+      @if (j.stats.by_entity) {
+        <mat-card appearance="outlined" class="block">
+          <h3>Theo loại thông tin</h3>
+          <div class="entities">
+            @for (e of j.stats.by_entity | keyvalue; track e.key) {
+              <span class="entity"><span class="mono">{{ e.key }}</span> <b>{{ e.value }}</b></span>
+            } @empty {
+              <span class="muted">Không tìm thấy thông tin cần che.</span>
+            }
+          </div>
+        </mat-card>
+      }
+    }
+
+    <mat-card appearance="outlined" class="block meta">
+      <div><span class="muted">Chính sách</span> {{ j.policy }}</div>
+      <div><span class="muted">OCR</span> {{ j.use_ocr ? 'bật' : 'tắt' }}</div>
+      @if (j.timings['total_s'] !== undefined) {
+        <div><span class="muted">Thời gian xử lý</span> {{ j.timings['total_s'] | number: '1.0-1' }} s</div>
+      }
+      @if (j.original_expires_at) {
+        <div><span class="muted">File gốc (để review) xoá lúc</span> {{ j.original_expires_at | date: 'dd/MM/yyyy HH:mm' }}</div>
+      }
+      @if (j.output_expires_at) {
+        <div><span class="muted">File đã che xoá lúc</span> {{ j.output_expires_at | date: 'dd/MM/yyyy HH:mm' }}</div>
+      }
+    </mat-card>
+  } @else if (!error()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+</div>

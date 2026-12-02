@@ -302,14 +302,69 @@ Dữ liệu nội bộ thật (ngân hàng): chỉ xử lý trên máy, output �
   Đã sửa (bỏ BOM), có test.
 - Test: backend 22 (`manage.py test jobs`), pii_core 61 (`pytest app/tests`). Smoke qua HTTP trên docker-compose:
   401 khi chưa đăng nhập → JWT → che → review bỏ che SĐT → xuất lại `done` → tải đúng → xoá.
-- Chưa làm: CORS cho Angular (P6: dùng proxy của Angular dev server, prod: cùng domain qua reverse proxy),
-  thu hồi token khi đăng xuất (blacklist), HTTPS (reverse proxy khi deploy).
+- Chưa làm: thu hồi token khi đăng xuất (blacklist), HTTPS (reverse proxy khi deploy).
 - **Tài liệu API** (drf-spectacular): `/api/schema/` (OpenAPI 3, `?format=json`) và `/api/docs/` (Swagger UI, nút
   Authorize nhận access token). Không cần đăng nhập để xem. Swagger UI tải JS/CSS từ CDN jsdelivr: mạng không có
   internet thì dùng `/api/schema/` với công cụ khác (Postman, Insomnia...).
   Kiểm tra schema: `manage.py spectacular --validate --fail-on-warn`.
 - **Git**: repo riêng trong `app/` (nhánh `main`). `.gitignore` chặn `.env`, `Sample Data/`, sqlite, storage.
   `.gitattributes` ép đuôi dòng LF.
+
+## Sửa luật CCCD (2026-12-02)
+
+- Lỗi: số CCCD trong hợp đồng lao động dạng biểu mẫu song ngữ **không được che**. Hai nguyên nhân:
+  - Giữa từ khoá và số có nhãn chen vào ("Số CCCD/ Thẻ căn cước/ Hộ chiếu Citizen ID/Passport number 0…").
+  - Trong PDF, ô nhãn và ô số là 2 block (2 segment) khác nhau.
+- Sửa:
+  - `VnCccdRecognizer` (mới, không cần từ khoá): nhận 12 số theo cấu trúc CCCD.
+    - 3 số đầu là mã tỉnh (danh sách cố định, luôn bắt đầu bằng 0).
+    - Số thứ 4 là thế kỷ + giới tính (0–3); năm sinh thế kỷ 21 không được ở tương lai.
+    - Nhận cả kiểu viết `0791 8501 2345` và `079.185.012.345`.
+    - Điểm 0.85.
+  - `VnIdCardRecognizer` (theo từ khoá): cho tối đa 80 ký tự không phải số chen giữa từ khoá và số; nhận thêm số có
+    dấu cách / dấu chấm. Vẫn cần từ khoá cho CMND 9 số.
+- Eval D (trước → sau):
+  - L4: 0.87 → 0.88.
+  - L2: 0.95 → 0.96, ID_CARD 0.92·0.86 → 1.00·1.00.
+  - l2_test: 0.95 → 0.96, ID_CARD 0.92·0.85 → 1.00·1.00.
+  - Số chỗ che nhầm **không đổi**.
+- Test: `test_cccd_2026_12` (10 ca, gồm 4 ca không được che). pii_core 71 pass, backend 23 pass.
+- Còn sót: CMND 9 số không có từ khoá đi kèm; số hộ chiếu khi nhãn nằm ở ô khác.
+
+## Ghi chú P6 (xong 2026-12-02)
+
+- `app/frontend/`: Angular 22 (standalone, signals, zoneless) + Angular Material 22. Font Roboto và Material Icons
+  tự host từ npm, không gọi Google Fonts (không lộ IP người dùng, chạy được trong mạng không có internet).
+- Màn hình:
+  - `/login`;
+  - `/jobs`: upload kéo thả, nhiều file, có % tiến độ, chọn policy và OCR; bảng job tự poll khi còn job đang chạy;
+  - `/jobs/:id`: trạng thái, thống kê theo entity, lý do `needs_review`; tải về (`needs_review` phải xác nhận); xoá;
+  - `/jobs/:id/review`:
+    - hiện text gốc; bấm vào chỗ đang che để bỏ che, bôi đen đoạn text để che thêm;
+    - chỗ phát hiện nhưng policy giữ lại được gạch chân chấm;
+    - có tìm kiếm, "hiện mọi đoạn", tuỳ chọn áp cho mọi chỗ cùng giá trị;
+    - cảnh báo khi rời trang mà còn chỉnh sửa chưa lưu.
+- Đăng nhập:
+  - JWT lưu trong `sessionStorage` (đóng tab là mất phiên).
+  - Interceptor gắn Bearer. Gặp 401 thì refresh **một lần dùng chung** cho mọi request đang chờ rồi gửi lại;
+    refresh hỏng thì về `/login`.
+- Tên file gốc: API cố ý không trả (`test_filename_never_exposed`). Frontend chỉ nhớ tên trong `localStorage` của
+  trình duyệt đã upload (theo user), tự bỏ khi job bị xoá. Mở trên máy khác thì chỉ thấy `masked_xxxxxxxx.ext`.
+- Dev: `cd frontend && npm start` → http://localhost:4200. `proxy.conf.json` chuyển `/api` sang
+  `127.0.0.1:8000`, nên không cần CORS.
+- Docker: service `web` (nginx-unprivileged) phục vụ bản build và proxy `/api/` sang `api:8000`, cùng origin.
+  - Cổng `127.0.0.1:${WEB_PORT:-4280}`: 8080 và 8088 trên máy dev đã bị service khác chiếm.
+  - CSP chặt cho SPA (`script-src 'self'`; đã tắt `inlineCritical` của Angular vì nó cần inline handler).
+    `X-Frame-Options DENY`, `client_max_body_size 55m`.
+  - Nginx **ghi đè** `X-Forwarded-For` bằng IP thật, client không giả được IP để né throttle đăng nhập.
+- Test: `npx ng test --watch=false` (Vitest), 12 test: tách mảnh text ở màn review, interceptor (refresh dùng chung,
+  refresh hỏng), đọc `Content-Disposition`.
+  E2E qua cổng web với DOCX giả: login → upload → `done` → review thêm 1 chỗ che (mọi chỗ) → xuất lại →
+  tải về không còn PII → xoá.
+- Node 25 trên máy dev chưa nằm trong danh sách Angular CLI hỗ trợ (chỉ cảnh báo, build và test vẫn chạy).
+  Image Docker build bằng Node 22 LTS.
+- Chưa làm: test component / E2E trình duyệt (Playwright), đổi mật khẩu trên UI, trang quản trị user,
+  i18n (UI chỉ có tiếng Việt).
 
 ## Xử lý tài liệu
 
@@ -406,4 +461,4 @@ Pipeline trong code tách thành 2 bước **analyze → render** ngay từ đ�
 | P3 ✅ | PDF scan qua LightOn → dựng lại tài liệu | BCTC scan (ví dụ FPT 2023, 10 trang) ra được file đã che (xem ghi chú P3) |
 | P4 ✅ | Django + DRF + Celery + MinIO + docker-compose, API jobs/download/delete | Upload qua API, tải về file đã che. Mapping nằm đúng `mappings/{job_id}/` trên MinIO (xem ghi chú P4) |
 | P5 ✅ | Mã hoá, TTL cleanup, audit, JWT, API review | Xem ghi chú P5 (mã hoá / TTL / audit đã làm ở P4) |
-| P6 | Angular: upload, theo dõi job, review, tải file | |
+| P6 ✅ | Angular: upload, theo dõi job, review, tải file | Luồng đầy đủ qua nginx (cổng web): login → upload → review → xuất lại → tải → xoá (xem ghi chú P6) |

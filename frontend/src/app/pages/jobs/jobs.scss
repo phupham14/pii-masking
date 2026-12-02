@@ -1,0 +1,112 @@
+.upload {
+  padding: 16px;
+}
+
+.drop {
+  border: 2px dashed var(--mat-sys-outline-variant);
+  border-radius: 12px;
+  padding: 28px 16px;
+  text-align: center;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+  outline: none;
+
+  &:hover,
+  &:focus-visible,
+  &.dragging {
+    border-color: var(--mat-sys-primary);
+    background: var(--mat-sys-primary-container);
+  }
+  .big {
+    font-size: 40px;
+    width: 40px;
+    height: 40px;
+    color: var(--mat-sys-primary);
+  }
+  .title {
+    font: var(--mat-sys-title-medium);
+    margin: 6px 0 4px;
+  }
+}
+
+.options {
+  margin-top: 16px;
+  .policy {
+    min-width: 260px;
+  }
+}
+
+.upload-item {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-top: 12px;
+  .grow {
+    flex: 1;
+    min-width: 0;
+  }
+  .err {
+    color: var(--mat-sys-error);
+  }
+}
+
+.head {
+  margin-top: 24px;
+  h2 {
+    margin: 0;
+    font: var(--mat-sys-title-large);
+  }
+}
+
+.empty {
+  padding: 32px;
+  text-align: center;
+}
+
+.jobs {
+  margin-top: 8px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.file {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.name {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.small {
+  font-size: 12px;
+}
+
+.num {
+  text-align: right;
+}
+
+.actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.clickable {
+  cursor: pointer;
+  &:hover {
+    background: var(--mat-sys-surface-container-low);
+  }
+}
+
+.spin {
+  animation: spin 1.2s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

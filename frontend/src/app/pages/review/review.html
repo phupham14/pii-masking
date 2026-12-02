@@ -1,0 +1,121 @@
+<div class="page review">
+  <a mat-button [routerLink]="['/jobs', id()]" class="back"><mat-icon>arrow_back</mat-icon> {{ name() }}</a>
+
+  <div class="banner warn">
+    <mat-icon>visibility</mat-icon>
+    <div>
+      <b>Trang này hiển thị văn bản gốc, chưa che.</b> Không chụp màn hình hay chia sẻ.
+      Bấm vào <span class="legend masked">chỗ đang che</span> để bỏ che, bôi đen đoạn text để
+      <span class="legend added">che thêm</span>. <span class="legend kept">Gạch chân chấm</span> là chỗ phát hiện
+      nhưng chính sách hiện tại giữ lại.
+    </div>
+  </div>
+
+  @if (error()) {
+    <div class="banner error">{{ error() }}</div>
+  }
+
+  @if (data(); as d) {
+    <div class="toolbar row">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="search">
+        <mat-icon matPrefix>search</mat-icon>
+        <mat-label>Tìm trong văn bản</mat-label>
+        <input matInput [ngModel]="query()" (ngModelChange)="onQuery($event)" />
+      </mat-form-field>
+      <mat-slide-toggle [ngModel]="showAll()" (ngModelChange)="showAll.set($event)"
+                        matTooltip="Mặc định chỉ hiện đoạn có chỗ che / phát hiện. Bật để tìm chỗ bị sót.">
+        Hiện mọi đoạn ({{ d.total_segments }})
+      </mat-slide-toggle>
+      <mat-checkbox [(ngModel)]="applyAll"
+                    matTooltip="Chỉnh sửa mới áp cho mọi chỗ có cùng giá trị trong tài liệu">
+        Áp cho mọi chỗ cùng giá trị
+      </mat-checkbox>
+    </div>
+    @if (loading()) {
+      <mat-progress-bar mode="indeterminate" />
+    }
+
+    <div class="layout">
+      <div class="segments">
+        @for (s of visible(); track s.id) {
+          <div class="segment">
+            <div class="seg-head muted">{{ segLabel(s) }}</div>
+            <div #root class="seg-text" (mouseup)="onMouseUp(root, s)">@for (p of pieces().get(s.id); track p.start) {<span [class]="'p ' + p.kind" [class.removed]="p.removed" [attr.data-tag]="p.kind === 'masked' ? p.span?.tag : p.kind === 'added' ? '+' + p.add?.entity : null" [attr.title]="p.span ? p.span.entity + ' · ' + (p.span.recognizer || '') + ' · ' + (p.span.score | number: '1.0-2') : null" (click)="clickPiece(p, s.id)">{{ p.text }}</span>}</div>
+          </div>
+        } @empty {
+          <div class="muted empty">
+            {{ query() ? 'Không có đoạn nào khớp.' : 'Không có đoạn nào có chỗ che. Bật "Hiện mọi đoạn" để tìm chỗ bị sót.' }}
+          </div>
+        }
+        @if (filtered().length > pageSize) {
+          <mat-paginator [length]="filtered().length" [pageSize]="pageSize" [pageIndex]="pageIndex()"
+                         [hidePageSize]="true" (page)="onPage($event)" />
+        }
+      </div>
+
+      <aside class="side">
+        <mat-card appearance="outlined" class="panel">
+          @if (selection(); as sel) {
+            <h3>Che thêm</h3>
+            <div class="picked mono">{{ sel.text }}</div>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Loại thông tin</mat-label>
+              <mat-select [(ngModel)]="entity">
+                @for (e of d.maskable_entities; track e) {
+                  <mat-option [value]="e">{{ e }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+            <div class="row">
+              <button mat-flat-button (click)="addSelection()" [disabled]="!entity">Che đoạn này</button>
+              <button mat-button (click)="clearSelection()">Huỷ</button>
+            </div>
+          } @else {
+            <div class="muted hint">Bôi đen một đoạn text để che thêm.</div>
+          }
+        </mat-card>
+
+        <mat-card appearance="outlined" class="panel">
+          <h3>Chờ lưu ({{ pendingCount() }})</h3>
+          @for (r of pendingRemoves(); track r[0]) {
+            <div class="edit">
+              <mat-icon class="rm">remove_circle</mat-icon>
+              <div class="grow">
+                <div class="mono val">{{ valueOf(r[1]) }}</div>
+                <button class="link" (click)="toggleRemoveAll(r[0])">{{ r[1].all ? 'mọi chỗ' : 'chỉ chỗ này' }}</button>
+              </div>
+              <button mat-icon-button (click)="undoRemove(r[0])" aria-label="Huỷ"><mat-icon>undo</mat-icon></button>
+            </div>
+          }
+          @for (a of adds(); track $index) {
+            <div class="edit">
+              <mat-icon class="ad">add_circle</mat-icon>
+              <div class="grow">
+                <div class="mono val">{{ valueOf(a) }}</div>
+                <span class="muted">{{ a.entity }} · </span>
+                <button class="link" (click)="toggleAddAll(a)">{{ a.all ? 'mọi chỗ' : 'chỉ chỗ này' }}</button>
+              </div>
+              <button mat-icon-button (click)="undoAdd(a)" aria-label="Huỷ"><mat-icon>undo</mat-icon></button>
+            </div>
+          }
+          @if (!pendingCount()) {
+            <div class="muted hint">Chưa có thay đổi.</div>
+          }
+          <div class="row submit">
+            <button mat-flat-button (click)="submit()" [disabled]="!pendingCount() || submitting()">
+              <mat-icon>save</mat-icon> Lưu &amp; xuất lại file
+            </button>
+            @if (pendingCount()) {
+              <button mat-button (click)="discard()">Bỏ hết</button>
+            }
+          </div>
+          @if (d.ignored.length) {
+            <div class="muted ignored">Đã bỏ che trước đó: {{ d.ignored.length }} giá trị</div>
+          }
+        </mat-card>
+      </aside>
+    </div>
+  } @else if (!error()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+</div>

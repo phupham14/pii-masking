@@ -8,3 +8,5 @@ backend/dev.sqlite3
 .env
 tests/
 PLAN.md
+# frontend có image riêng (frontend/Dockerfile)
+frontend/

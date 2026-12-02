@@ -1,6 +1,6 @@
 # docker compose --env-file .env up --build
-# API: http://127.0.0.1:8000/api/   MinIO console: http://127.0.0.1:9001
-# P4 chưa có đăng nhập -> mọi port chỉ mở trên 127.0.0.1.
+# Web: http://127.0.0.1:4280/ (WEB_PORT) API: http://127.0.0.1:8000/api/   MinIO console: http://127.0.0.1:9001
+# Chưa có HTTPS -> mọi port chỉ mở trên 127.0.0.1.
 x-app: &app
   build: .
   image: pii-masking-app:dev          # 1 image dùng chung cho api / worker / beat
@@ -63,6 +63,14 @@ services:
   beat:
     <<: *app
     command: ["celery", "-A", "config", "beat", "--loglevel", "INFO", "--schedule", "/tmp/celerybeat-schedule"]
+
+  web:
+    # Angular (nginx) + proxy /api/ -> api:8000
+    build: ./frontend
+    image: pii-masking-web:dev
+    depends_on: [api]
+    ports: ["127.0.0.1:${WEB_PORT:-4280}:8080"]
+    restart: unless-stopped
 
 volumes:
   pgdata:

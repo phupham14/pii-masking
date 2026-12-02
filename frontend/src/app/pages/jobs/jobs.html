@@ -1,0 +1,143 @@
+<div class="page">
+  <mat-card appearance="outlined" class="upload">
+    <div
+      class="drop"
+      [class.dragging]="dragging()"
+      (dragover)="onDragOver($event)"
+      (dragleave)="dragging.set(false)"
+      (drop)="onDrop($event)"
+      (click)="picker.click()"
+      (keydown.enter)="picker.click()"
+      tabindex="0"
+      role="button"
+      aria-label="Chọn file để che"
+    >
+      <mat-icon class="big">upload_file</mat-icon>
+      <div class="title">Kéo thả file vào đây hoặc bấm để chọn</div>
+      <div class="muted">DOCX, PDF (kể cả bản scan), JSON · trả về đúng định dạng với PII đã được che</div>
+      <input #picker type="file" hidden multiple [accept]="accept" (change)="onPick(picker)" />
+    </div>
+
+    <div class="options row">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="policy">
+        <mat-label>Chính sách che</mat-label>
+        <mat-select [(ngModel)]="policy">
+          @for (p of policies()?.policies; track p.name) {
+            <mat-option [value]="p.name">{{ p.label }}</mat-option>
+          }
+        </mat-select>
+        <mat-hint>{{ policyDescription(policy) }}</mat-hint>
+      </mat-form-field>
+      <mat-slide-toggle [(ngModel)]="ocr">
+        OCR trang scan
+      </mat-slide-toggle>
+      <mat-icon class="muted" matTooltip="Trang PDF là ảnh scan sẽ được OCR rồi dựng lại thành text đã che. Tắt thì trang scan được giữ nguyên và job chuyển sang 'Cần review'.">info</mat-icon>
+    </div>
+
+    @for (u of uploads(); track u.id) {
+      <div class="upload-item">
+        <mat-icon>{{ u.error ? 'error' : 'cloud_upload' }}</mat-icon>
+        <div class="grow">
+          <div class="row">
+            <span class="name">{{ u.name }}</span>
+            <span class="spacer"></span>
+            @if (!u.error) {
+              <span class="muted">{{ u.progress }}%</span>
+            }
+          </div>
+          @if (u.error) {
+            <div class="err">{{ u.error }}</div>
+          } @else {
+            <mat-progress-bar [mode]="u.progress >= 99 ? 'indeterminate' : 'determinate'" [value]="u.progress" />
+          }
+        </div>
+        @if (u.error) {
+          <button mat-icon-button (click)="dismissUpload(u)" aria-label="Ẩn"><mat-icon>close</mat-icon></button>
+        }
+      </div>
+    }
+  </mat-card>
+
+  <div class="row head">
+    <h2>Tài liệu của tôi</h2>
+    <span class="spacer"></span>
+    <button mat-icon-button (click)="reload()" matTooltip="Tải lại" aria-label="Tải lại"><mat-icon>refresh</mat-icon></button>
+  </div>
+
+  @if (loadError()) {
+    <div class="banner error">{{ loadError() }}</div>
+  }
+
+  @if (loading()) {
+    <mat-progress-bar mode="indeterminate" />
+  } @else if (!jobs().length) {
+    <div class="empty muted">Chưa có tài liệu nào. Upload file ở trên để bắt đầu.</div>
+  } @else {
+    <table mat-table [dataSource]="jobs()" class="jobs">
+      <ng-container matColumnDef="file">
+        <th mat-header-cell *matHeaderCellDef>File</th>
+        <td mat-cell *matCellDef="let j">
+          <div class="file">
+            <mat-icon class="muted">{{ FILE_ICON[j.file_type] ?? 'draft' }}</mat-icon>
+            <div>
+              <div class="name">{{ displayName(j) }}</div>
+              <div class="muted small">
+                {{ formatBytes(j.size_bytes) }}
+                @if (hasLocalName(j)) { · {{ j.output_filename }} }
+              </div>
+            </div>
+          </div>
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="status">
+        <th mat-header-cell *matHeaderCellDef>Trạng thái</th>
+        <td mat-cell *matCellDef="let j">
+          <span class="status" [class]="j.status">
+            <mat-icon inline [class.spin]="j.status === 'processing'">{{ STATUS_ICON[j.status] }}</mat-icon>
+            {{ STATUS_LABEL[j.status] }}
+          </span>
+          @if (isActive(j) && j.progress) {
+            <div class="muted small">{{ j.progress }}</div>
+          }
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="policy">
+        <th mat-header-cell *matHeaderCellDef>Chính sách</th>
+        <td mat-cell *matCellDef="let j">{{ policyLabel(j.policy) }}</td>
+      </ng-container>
+
+      <ng-container matColumnDef="found">
+        <th mat-header-cell *matHeaderCellDef class="num">Đã che</th>
+        <td mat-cell *matCellDef="let j" class="num">{{ j.stats?.replacements ?? '–' }}</td>
+      </ng-container>
+
+      <ng-container matColumnDef="created">
+        <th mat-header-cell *matHeaderCellDef>Tạo lúc</th>
+        <td mat-cell *matCellDef="let j">{{ j.created_at | date: 'dd/MM/yyyy HH:mm' }}</td>
+      </ng-container>
+
+      <ng-container matColumnDef="actions">
+        <th mat-header-cell *matHeaderCellDef></th>
+        <td mat-cell *matCellDef="let j" class="actions">
+          @if (j.download_url) {
+            <button mat-icon-button (click)="download(j, $event)"
+                    [matTooltip]="j.status === 'needs_review' ? 'Xem cảnh báo trước khi tải' : 'Tải file đã che'"
+                    aria-label="Tải xuống">
+              <mat-icon>download</mat-icon>
+            </button>
+          }
+          @if (!isActive(j)) {
+            <button mat-icon-button (click)="remove(j, $event)" matTooltip="Xoá" aria-label="Xoá">
+              <mat-icon>delete</mat-icon>
+            </button>
+          }
+        </td>
+      </ng-container>
+
+      <tr mat-header-row *matHeaderRowDef="columns"></tr>
+      <tr mat-row *matRowDef="let j; columns: columns" class="clickable" (click)="open(j)"></tr>
+    </table>
+  }
+</div>
