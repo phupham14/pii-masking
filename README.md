@@ -10,6 +10,36 @@ cùng định dạng, trong đó PII đã được thay bằng tag đánh số:
 Trong một file, cùng một giá trị luôn nhận cùng một tag. Phần nhận diện dùng
 [Presidio](https://github.com/microsoft/presidio) kết hợp với bộ luật riêng cho tiếng Việt.
 
+## Ví dụ
+
+Dữ liệu dưới đây là hư cấu. Văn bản gốc:
+
+```text
+HỢP ĐỒNG LAO ĐỘNG
+Bên A: Công ty Cổ phần Minh Họa, mã số thuế 0123456787
+Địa chỉ trụ sở: Số 10 Trần Hưng Đạo, quận Hoàn Kiếm, Hà Nội
+Bên B: Ông Nguyễn Văn An, CCCD số 079185012345
+Địa chỉ thường trú: Số 25 Lê Lợi, quận 1, TP. Hồ Chí Minh
+Điện thoại: 0912 345 678, email: an.nguyen@example.com
+Ông Nguyễn Văn An nhận mức lương 20.000.000 đồng/tháng.
+```
+
+Sau khi che với policy `bctc`:
+
+```text
+HỢP ĐỒNG LAO ĐỘNG
+Bên A: Công ty Cổ phần Minh Họa, mã số thuế <TAX_CODE_1>
+Địa chỉ trụ sở: Số 10 Trần Hưng Đạo, quận Hoàn Kiếm, Hà Nội
+Bên B: Ông <PERSON_1>, CCCD số <ID_CARD_1>
+Địa chỉ thường trú: <ADDRESS_1>
+Điện thoại: <PHONE_1>, email: <EMAIL_1>
+Ông <PERSON_1> nhận mức lương 20.000.000 đồng/tháng.
+```
+
+- Ông An xuất hiện hai lần và nhận cùng một tag `<PERSON_1>`.
+- Địa chỉ thường trú của cá nhân bị che, địa chỉ trụ sở công ty được giữ.
+- Policy `personal` cho kết quả tương tự, nhưng giữ lại mã số thuế của công ty. Xem [Chính sách che](#chính-sách-che).
+
 ## Tính năng
 
 - **Nhận diện PII tiếng Việt**: họ tên, CCCD/CMND, hộ chiếu, số điện thoại, email, địa chỉ, mã số thuế, số tài khoản,
